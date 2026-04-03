@@ -1,12 +1,13 @@
 import { useEffect, useState } from "react";
-import { signInWithEmailAndPassword } from "firebase/auth";
-import { auth } from "../utils/firebaseConfig";
+import api from "../utils/api";
 import { toast } from "react-toastify";
 import { Link, useNavigate } from "react-router-dom";
-import { useSelector } from "react-redux";
+import { useSelector, useDispatch } from "react-redux";
+import { setUser } from "../store/authSlice";
 
 export default function Login() {
   const navigate = useNavigate();
+  const dispatch = useDispatch();
 
   // 🔥 Redux auth state (source of truth)
   const { authUser, loading: authLoading } = useSelector(
@@ -47,12 +48,30 @@ export default function Login() {
     try {
       setLoading(true);
 
-      // 🔥 Login only (NO navigation here)
-      await signInWithEmailAndPassword(auth, email, password);
+      const params = new URLSearchParams();
+      params.append("username", email);
+      params.append("password", password);
+
+      const response = await api.post("/auth/login", params, {
+        headers: {
+          "Content-Type": "application/x-www-form-urlencoded",
+        },
+      });
+
+      const { access_token, user } = response.data;
+      localStorage.setItem("token", access_token);
+      localStorage.setItem("user", JSON.stringify(user));
+
+      dispatch(
+        setUser({
+          authUser: { uid: user.uid, email: user.email },
+          profile: null,
+        })
+      );
 
       toast.success("Login successful");
     } catch (error) {
-      toast.error("Invalid email or password");
+      toast.error(error.response?.data?.detail || "Invalid email or password");
     } finally {
       setLoading(false);
     }

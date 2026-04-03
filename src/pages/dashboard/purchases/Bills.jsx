@@ -8,18 +8,7 @@ import {
   MinusCircle,
 } from "lucide-react";
 import { toast } from "react-toastify";
-import {
-  collection,
-  addDoc,
-  getDocs,
-  updateDoc,
-  deleteDoc,
-  doc,
-  query,
-  where,
-  serverTimestamp,
-} from "firebase/firestore";
-import { db } from "../../../utils/firebaseConfig";
+import api from "../../../utils/api";
 import { useSelector } from "react-redux";
 import { updateInventory } from "../../../utils/updateInventory";
 
@@ -47,32 +36,20 @@ export default function Bills() {
 
   const fetchBills = async () => {
     if (!authUser?.uid) return;
-    const q = query(
-      collection(db, "bills"),
-      where("ownerId", "==", authUser.uid)
-    );
-    const snap = await getDocs(q);
-    setBills(snap.docs.map((d) => ({ id: d.id, ...d.data() })));
+    const snap = await api.get("/bills/");
+    setBills(snap.data);
   };
 
   const fetchVendors = async () => {
     if (!authUser?.uid) return;
-    const q = query(
-      collection(db, "vendors"),
-      where("ownerId", "==", authUser.uid)
-    );
-    const snap = await getDocs(q);
-    setVendors(snap.docs.map((d) => ({ id: d.id, ...d.data() })));
+    const snap = await api.get("/vendors/");
+    setVendors(snap.data);
   };
 
   const fetchItems = async () => {
     if (!authUser?.uid) return;
-    const q = query(
-      collection(db, "items"),
-      where("ownerId", "==", authUser.uid)
-    );
-    const snap = await getDocs(q);
-    setItems(snap.docs.map((d) => ({ id: d.id, ...d.data() })));
+    const snap = await api.get("/items/");
+    setItems(snap.data);
   };
 
   useEffect(() => {
@@ -157,20 +134,15 @@ if (hasEmptyItem) {
       const payload = {
         ...billData,
         total: totalAmount,
-        ownerId: authUser.uid,
-        updatedAt: serverTimestamp(),
       };
 
       if (editingBill) {
-        await updateDoc(doc(db, "bills", editingBill.id), payload);
+        await api.put(`/bills/${editingBill.id}`, payload);
         billId = editingBill.id;
         toast.success("Bill updated");
       } else {
-        const ref = await addDoc(collection(db, "bills"), {
-          ...payload,
-          createdAt: serverTimestamp(),
-        });
-        billId = ref.id;
+        const ref = await api.post("/bills/", payload);
+        billId = ref.data.id;
         toast.success("Bill added");
       }
 
@@ -206,7 +178,7 @@ if (hasEmptyItem) {
 
   const deleteBill = async (id) => {
     if (!confirm("Delete this bill?")) return;
-    await deleteDoc(doc(db, "bills", id));
+    await api.delete(`/bills/${id}`);
     toast.success("Bill deleted");
     fetchBills();
   };

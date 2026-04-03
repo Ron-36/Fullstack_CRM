@@ -1,17 +1,6 @@
 import { useEffect, useState } from "react";
 import { Plus, X, Pencil, Trash2, Search } from "lucide-react";
-import {
-  collection,
-  addDoc,
-  getDocs,
-  updateDoc,
-  deleteDoc,
-  doc,
-  query,
-  where,
-  serverTimestamp,
-} from "firebase/firestore";
-import { db } from "../../utils/firebaseConfig";
+import api from "../../utils/api";
 import { useSelector } from "react-redux";
 import { toast } from "react-toastify";
 
@@ -37,18 +26,8 @@ export default function Items() {
 
     const fetchItems = async () => {
       try {
-        const q = query(
-          collection(db, "items"),
-          where("ownerId", "==", authUser.uid)
-        );
-
-        const snap = await getDocs(q);
-        const list = snap.docs.map((doc) => ({
-          id: doc.id,
-          ...doc.data(),
-        }));
-
-        setItems(list);
+        const snap = await api.get("/items/");
+        setItems(snap.data);
       } catch {
         toast.error("Failed to load items");
       } finally {
@@ -85,11 +64,7 @@ export default function Items() {
 
     try {
       if (editingItem) {
-        const ref = doc(db, "items", editingItem.id);
-        await updateDoc(ref, {
-          ...formData,
-          updatedAt: serverTimestamp(),
-        });
+        await api.put(`/items/${editingItem.id}`, formData);
 
         setItems((prev) =>
           prev.map((i) =>
@@ -99,13 +74,9 @@ export default function Items() {
 
         toast.success("Item updated successfully");
       } else {
-        const docRef = await addDoc(collection(db, "items"), {
-          ...formData,
-          ownerId: authUser.uid,
-          createdAt: serverTimestamp(),
-        });
+        const resp = await api.post("/items/", formData);
 
-        setItems((prev) => [...prev, { id: docRef.id, ...formData }]);
+        setItems((prev) => [...prev, resp.data]);
         toast.success("Item added successfully");
       }
 
@@ -119,7 +90,7 @@ export default function Items() {
     if (!confirm("Are you sure you want to delete this item?")) return;
 
     try {
-      await deleteDoc(doc(db, "items", id));
+      await api.delete(`/items/${id}`);
       setItems((prev) => prev.filter((i) => i.id !== id));
       toast.success("Item deleted successfully");
     } catch {

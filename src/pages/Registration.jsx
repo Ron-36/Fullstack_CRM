@@ -1,12 +1,13 @@
 import { useState } from "react";
-import { createUserWithEmailAndPassword, updateProfile } from "firebase/auth";
-import { auth,db } from "../utils/firebaseConfig";
 import { toast } from "react-toastify";
 import { Link, useNavigate } from "react-router-dom";
-import { doc, setDoc, serverTimestamp } from "firebase/firestore";
+import api from "../utils/api";
+import { useDispatch } from "react-redux";
+import { setUser } from "../store/authSlice";
 
 export default function Register() {
   const navigate = useNavigate();
+  const dispatch = useDispatch();
 
   const [formData, setFormData] = useState({
     name: "",
@@ -20,75 +21,55 @@ export default function Register() {
     setFormData({ ...formData, [e.target.name]: e.target.value });
   };
 
-const handleRegister = async (e) => {
-  e.preventDefault();
+  const handleRegister = async (e) => {
+    e.preventDefault();
 
-  const { name, email, phone, password, confirmPassword } = formData;
+    const { name, email, phone, password, confirmPassword } = formData;
 
-  if (!name || !email || !phone || !password || !confirmPassword) {
-    toast.error("All fields are required");
-    return;
-  }
+    if (!name || !email || !phone || !password || !confirmPassword) {
+      toast.error("All fields are required");
+      return;
+    }
 
-  if (password !== confirmPassword) {
-    toast.error("Passwords do not match");
-    return;
-  }
+    if (password !== confirmPassword) {
+      toast.error("Passwords do not match");
+      return;
+    }
 
-  try {
-    // 1️⃣ Create Auth User
-    const userCredential = await createUserWithEmailAndPassword(
-      auth,
-      email,
-      password
-    );
+    try {
+      const response = await api.post("/auth/register", {
+        name,
+        email,
+        password,
+      });
 
-    const user = userCredential.user;
+      const { access_token, user } = response.data;
+      localStorage.setItem("token", access_token);
+      localStorage.setItem("user", JSON.stringify(user));
 
-    // 2️⃣ Update display name
-    await updateProfile(user, {
-      displayName: name,
-    });
+      dispatch(
+        setUser({
+          authUser: { uid: user.uid, email: user.email },
+          profile: null,
+        })
+      );
 
-    // 3️⃣ Save Admin Profile in Firestore
-    await setDoc(doc(db, "users", user.uid), {
-      uid: user.uid,
-      name,
-      email,
-      phone,
-      role: "admin",
-      createdAt: serverTimestamp(),
-    });
-
-    toast.success("Registration successful");
-    navigate("/dashboard");
-  } catch (error) {
-  let message = "Something went wrong";
-
-  switch (error.code) {
-    case "auth/email-already-in-use":
-      message = "This email is already registered";
-      break;
-
-    case "auth/invalid-email":
-      message = "Invalid email format";
-      break;
-
-    case "auth/weak-password":
-      message = "Password should be at least 6 characters";
-      break;
-
-    case "auth/network-request-failed":
-      message = "Network error, please try again";
-      break;
-
-    default:
-      message = "Registration failed, please try again";
-  }
-
-  toast.error(message);
-}
-};
+      toast.success("Registration successful");
+      navigate("/dashboard");
+    } catch (error) {
+      console.error("Registration error:", error);
+      let errorMessage = "Registration failed, please try again";
+      if (error.response?.data?.detail) {
+        const detail = error.response.data.detail;
+        if (typeof detail === "string") {
+          errorMessage = detail;
+        } else if (Array.isArray(detail)) {
+          errorMessage = detail.map((err) => `${err.loc.join(".")}: ${err.msg}`).join(", ");
+        }
+      }
+      toast.error(errorMessage);
+    }
+  };
 
 
   return (

@@ -6,18 +6,7 @@ import {
   Trash2,
   Search,
 } from "lucide-react";
-import {
-  collection,
-  addDoc,
-  updateDoc,
-  deleteDoc,
-  doc,
-  onSnapshot,
-  query,
-  where,
-  serverTimestamp,
-} from "firebase/firestore";
-import { db } from "../../../utils/firebaseConfig";
+import api from "../../../utils/api";
 import { useSelector } from "react-redux";
 import { toast } from "react-toastify";
 
@@ -38,23 +27,18 @@ export default function Customers() {
 
   /* ---------------- Load Customers ---------------- */
 
+  const fetchCustomers = async () => {
+    try {
+      const resp = await api.get("/customers/");
+      setCustomers(resp.data);
+    } catch (err) {
+      toast.error("Failed to load customers");
+    }
+  };
+
   useEffect(() => {
     if (!authUser?.uid) return;
-
-    const q = query(
-      collection(db, "customers"),
-      where("ownerId", "==", authUser.uid)
-    );
-
-    const unsub = onSnapshot(q, (snap) => {
-      const list = snap.docs.map((doc) => ({
-        id: doc.id,
-        ...doc.data(),
-      }));
-      setCustomers(list);
-    });
-
-    return () => unsub();
+    fetchCustomers();
   }, [authUser]);
 
   /* ---------------- Handlers ---------------- */
@@ -71,19 +55,14 @@ export default function Customers() {
 
     try {
       if (editingCustomer) {
-        await updateDoc(doc(db, "customers", editingCustomer.id), {
-          ...formData,
-        });
+        await api.put(`/customers/${editingCustomer.id}`, formData);
         toast.success("Customer updated");
       } else {
-        await addDoc(collection(db, "customers"), {
-          ...formData,
-          ownerId: authUser.uid,
-          createdAt: serverTimestamp(),
-        });
+        await api.post("/customers/", formData);
         toast.success("Customer added");
       }
 
+      fetchCustomers();
       closeForm();
     } catch (err) {
       toast.error("Something went wrong");
@@ -100,8 +79,9 @@ export default function Customers() {
     if (!confirm("Delete this customer?")) return;
 
     try {
-      await deleteDoc(doc(db, "customers", id));
+      await api.delete(`/customers/${id}`);
       toast.success("Customer deleted");
+      fetchCustomers();
     } catch {
       toast.error("Failed to delete");
     }

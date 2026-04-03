@@ -1,14 +1,8 @@
 import { useEffect, useState } from "react";
 import { toast } from "react-toastify";
-import { useSelector } from "react-redux";
-import {
-  doc,
-  getDoc,
-  setDoc,
-  serverTimestamp,
-  
-} from "firebase/firestore";
-import { db } from "../utils/firebaseConfig";
+import { useSelector, useDispatch } from "react-redux";
+import api from "../utils/api";
+import { setUser } from "../store/authSlice";
 
 export default function AdminProfile() {
   const { authUser } = useSelector((state) => state.auth);
@@ -24,6 +18,8 @@ export default function AdminProfile() {
 
   const [formData, setFormData] = useState(profile);
 
+  const dispatch = useDispatch();
+
   /* ---------------- LOAD PROFILE ---------------- */
 
   useEffect(() => {
@@ -31,38 +27,36 @@ export default function AdminProfile() {
 
     const fetchProfile = async () => {
       try {
-        const ref = doc(db, "users", authUser.uid);
-        const snap = await getDoc(ref);
-
-        if (snap.exists()) {
-          const data = snap.data();
-          setProfile({
-            name: data.name || "",
-            email: data.email || authUser.email,
-            phone: data.phone || "",
-          });
-          setFormData({
-            name: data.name || "",
-            email: data.email || authUser.email,
-            phone: data.phone || "",
-          });
+        const response = await api.get("/profile/admin");
+        const data = response.data;
+        
+        setProfile({
+          name: data.name || "",
+          email: data.email || authUser.email,
+          phone: data.phone || "",
+        });
+        setFormData({
+          name: data.name || "",
+          email: data.email || authUser.email,
+          phone: data.phone || "",
+        });
+      } catch (error) {
+        console.error(error);
+        if (error.response?.status !== 404) {
+          toast.error("Failed to load profile");
         } else {
-          // First time login → create profile
-          const newProfile = {
+            // First time logic if missing data (handled by backend mostly on register, but just in case)
+          setProfile({
             name: authUser.displayName || "",
             email: authUser.email,
             phone: "",
-            createdAt: serverTimestamp(),
-          };
-
-          await setDoc(ref, newProfile);
-
-          setProfile(newProfile);
-          setFormData(newProfile);
+          });
+          setFormData({
+            name: authUser.displayName || "",
+            email: authUser.email,
+            phone: "",
+          });
         }
-      } catch (error) {
-        console.error(error);
-        toast.error("Failed to load profile");
       } finally {
         setLoading(false);
       }
@@ -84,16 +78,24 @@ export default function AdminProfile() {
     }
 
     try {
-      const ref = doc(db, "users", authUser.uid);
+      await api.post("/profile/admin", {
+        name: formData.name,
+        phone: formData.phone,
+      });
 
-      await setDoc(
-        ref,
-        {
-          ...formData,
-          updatedAt: serverTimestamp(),
-        },
-        { merge: true }
-      );
+      // Optionally refresh user auth session data in Redux/Storage if display name changed
+      const userStr = localStorage.getItem("user");
+      if (userStr) {
+        const user = JSON.parse(userStr);
+        user.displayName = formData.name;
+        localStorage.setItem("user", JSON.stringify(user));
+        dispatch(
+          setUser({
+            authUser: { uid: user.uid, email: user.email, displayName: user.displayName },
+            profile: null,
+          })
+        );
+      }
 
       setProfile(formData);
       setEditing(false);

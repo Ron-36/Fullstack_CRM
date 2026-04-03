@@ -9,13 +9,7 @@ import {
   Legend,
   ResponsiveContainer,
 } from "recharts";
-import {
-  collection,
-  getDocs,
-  query,
-  where,
-} from "firebase/firestore";
-import { db } from "../../utils/firebaseConfig";
+import api from "../../utils/api";
 import { useSelector } from "react-redux";
 
 export default function SalesPurchaseChart() {
@@ -30,25 +24,17 @@ export default function SalesPurchaseChart() {
       const purchaseMap = {};
 
       /* ---------------- SALES (INVOICES) ---------------- */
-      const invoiceSnap = await getDocs(
-        query(
-          collection(db, "invoices"),
-          where("ownerId", "==", authUser.uid),
-          where("status", "==", "Saved")
-        )
-      );
+      let invoices = [];
+      try {
+        const resp = await api.get("/invoices/");
+        invoices = resp.data.filter(d => d.status === "Saved");
+      } catch {}
 
-      invoiceSnap.docs.forEach((doc) => {
-        const inv = doc.data();
+      invoices.forEach((inv) => {
         if (!inv.createdAt) return;
 
-        let date;
-        if (inv.createdAt?.toDate) {
-          date = inv.createdAt.toDate();
-        } else {
-          date = new Date(inv.createdAt);
-        }
-
+        let date = new Date(inv.createdAt);
+        
         if (isNaN(date)) return;
 
         const month = date.toLocaleString("default", { month: "short" });
@@ -56,23 +42,16 @@ export default function SalesPurchaseChart() {
       });
 
       /* ---------------- PURCHASE (BILLS) ---------------- */
-      const billSnap = await getDocs(
-        query(
-          collection(db, "bills"),
-          where("ownerId", "==", authUser.uid)
-        )
-      );
+      let bills = [];
+      try {
+        const resp = await api.get("/bills/");
+        bills = resp.data;
+      } catch {}
 
-      billSnap.docs.forEach((doc) => {
-        const bill = doc.data();
+      bills.forEach((bill) => {
         if (!bill.createdAt) return;
 
-        let date;
-        if (bill.createdAt?.toDate) {
-          date = bill.createdAt.toDate();
-        } else {
-          date = new Date(bill.createdAt);
-        }
+        let date = new Date(bill.createdAt);
 
         if (isNaN(date)) return;
 

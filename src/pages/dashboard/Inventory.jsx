@@ -1,8 +1,7 @@
 import { useEffect, useState } from "react";
 import { Plus, X } from "lucide-react";
 import { toast } from "react-toastify";
-import { collection, getDocs, query, where } from "firebase/firestore";
-import { db } from "../../utils/firebaseConfig";
+import api from "../../utils/api";
 import { useSelector } from "react-redux";
 import { updateInventory } from "../../utils/updateInventory";
 
@@ -23,31 +22,17 @@ export default function Inventory() {
   /* ---------------- FETCH ---------------- */
 
   const fetchInventory = async () => {
-    const q = query(
-      collection(db, "inventory"),
-      where("ownerId", "==", authUser.uid)
-    );
-    const snap = await getDocs(q);
-    setInventory(
-      snap.docs.map((d) => ({
-        id: d.id,
-        ...d.data(),
-      }))
-    );
+    try {
+      const snap = await api.get("/inventory/");
+      setInventory(snap.data);
+    } catch {}
   };
 
   const fetchItems = async () => {
-    const q = query(
-      collection(db, "items"),
-      where("ownerId", "==", authUser.uid)
-    );
-    const snap = await getDocs(q);
-    setItems(
-      snap.docs.map((d) => ({
-        id: d.id,
-        ...d.data(),
-      }))
-    );
+    try {
+      const snap = await api.get("/items/");
+      setItems(snap.data);
+    } catch {}
   };
 
   useEffect(() => {

@@ -1,6 +1,5 @@
 import { useEffect, useState } from "react";
-import { collection, getDocs, query, where } from "firebase/firestore";
-import { db } from "../../utils/firebaseConfig";
+import api from "../../utils/api";
 import { useSelector } from "react-redux";
 import KpiCard from "../../components/dashboard/KpiCard";
 import SalesPurchaseChart from "../../components/chart/SalesPurchaseChart";
@@ -31,53 +30,36 @@ export default function Dashboard() {
       setLoading(true);
 
       /* ---------------- TOTAL SALES ---------------- */
-      const salesSnap = await getDocs(
-        query(
-          collection(db, "invoices"),
-          where("ownerId", "==", authUser.uid),
-          where("status", "==", "Saved")
-        )
-      );
+      let totalSales = 0;
+      let totalPurchase = 0;
+      let totalItems = 0;
+      let lowStock = 0;
 
-      const totalSales = salesSnap.docs.reduce(
-        (sum, d) => sum + (d.data().total || 0),
-        0
-      );
+      try {
+        const [salesSnap, purchaseSnap, itemsSnap, inventorySnap] = await Promise.all([
+          api.get("/invoices/"),
+          api.get("/bills/"),
+          api.get("/items/"),
+          api.get("/inventory/"),
+        ]);
 
-      /* ---------------- TOTAL PURCHASE ---------------- */
-      const purchaseSnap = await getDocs(
-        query(
-          collection(db, "bills"),
-          where("ownerId", "==", authUser.uid)
-        )
-      );
+        totalSales = salesSnap.data
+          .filter(d => d.status === "Saved")
+          .reduce((sum, d) => sum + (d.total || 0), 0);
+          
+        totalPurchase = purchaseSnap.data.reduce(
+          (sum, d) => sum + (d.total || 0),
+          0
+        );
 
-      const totalPurchase = purchaseSnap.docs.reduce(
-        (sum, d) => sum + (d.data().total || 0),
-        0
-      );
+        totalItems = itemsSnap.data.length;
 
-      /* ---------------- TOTAL ITEMS ---------------- */
-      const itemsSnap = await getDocs(
-        query(
-          collection(db, "items"),
-          where("ownerId", "==", authUser.uid)
-        )
-      );
-
-      const totalItems = itemsSnap.size;
-
-      /* ---------------- LOW STOCK ---------------- */
-      const inventorySnap = await getDocs(
-        query(
-          collection(db, "inventory"),
-          where("ownerId", "==", authUser.uid)
-        )
-      );
-
-      const lowStock = inventorySnap.docs.filter(
-        (d) => (d.data().quantity || 0) <= 5
-      ).length;
+        lowStock = inventorySnap.data.filter(
+          (d) => (d.quantity || 0) <= 5
+        ).length;
+      } catch (err) {
+        console.error("Dashboard fetch error:", err);
+      }
 
       setKpis({
         totalSales,

@@ -6,18 +6,7 @@ import {
   Trash2,
   Search,
 } from "lucide-react";
-import {
-  collection,
-  addDoc,
-  getDocs,
-  updateDoc,
-  deleteDoc,
-  doc,
-  query,
-  where,
-  serverTimestamp,
-} from "firebase/firestore";
-import { db } from "../../../utils/firebaseConfig";
+import api from "../../../utils/api";
 import { useSelector } from "react-redux";
 import { toast } from "react-toastify";
 
@@ -45,18 +34,8 @@ export default function Vendors() {
 
     const fetchVendors = async () => {
       try {
-        const q = query(
-          collection(db, "vendors"),
-          where("ownerId", "==", authUser.uid)
-        );
-
-        const snap = await getDocs(q);
-        const list = snap.docs.map((doc) => ({
-          id: doc.id,
-          ...doc.data(),
-        }));
-
-        setVendors(list);
+        const snap = await api.get("/vendors/");
+        setVendors(snap.data);
       } catch (error) {
         toast.error("Failed to load vendors");
       } finally {
@@ -81,11 +60,7 @@ export default function Vendors() {
 
     try {
       if (editingVendor) {
-        const ref = doc(db, "vendors", editingVendor.id);
-        await updateDoc(ref, {
-          ...formData,
-          updatedAt: serverTimestamp(),
-        });
+        await api.put(`/vendors/${editingVendor.id}`, formData);
 
         setVendors((prev) =>
           prev.map((v) =>
@@ -95,15 +70,11 @@ export default function Vendors() {
 
         toast.success("Vendor updated");
       } else {
-        const docRef = await addDoc(collection(db, "vendors"), {
-          ...formData,
-          ownerId: authUser.uid,
-          createdAt: serverTimestamp(),
-        });
+        const docRef = await api.post("/vendors/", formData);
 
         setVendors((prev) => [
           ...prev,
-          { id: docRef.id, ...formData },
+          docRef.data,
         ]);
 
         toast.success("Vendor added");
@@ -130,7 +101,7 @@ export default function Vendors() {
     if (!confirm("Are you sure you want to delete this vendor?")) return;
 
     try {
-      await deleteDoc(doc(db, "vendors", id));
+      await api.delete(`/vendors/${id}`);
       setVendors((prev) => prev.filter((v) => v.id !== id));
       toast.success("Vendor deleted");
     } catch {

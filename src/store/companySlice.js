@@ -1,29 +1,20 @@
 import { createSlice, createAsyncThunk } from "@reduxjs/toolkit";
-import { doc, getDoc, setDoc, serverTimestamp } from "firebase/firestore";
-import { db } from "../utils/firebaseConfig";
+import api from "../utils/api";
 
 /* ---------------- FETCH COMPANY PROFILE ---------------- */
 
 export const fetchCompanyProfile = createAsyncThunk(
   "company/fetchCompanyProfile",
-  async (uid) => {
-    if (!uid) return null;
-
-    const snap = await getDoc(doc(db, "companies", uid));
-    if (!snap.exists()) return null;
-
-    const data = snap.data();
-
-    // ✅ CONVERT FIRESTORE TIMESTAMPS → SERIALIZABLE
-    return {
-      ...data,
-      createdAt: data.createdAt
-        ? data.createdAt.toDate().toISOString()
-        : null,
-      updatedAt: data.updatedAt
-        ? data.updatedAt.toDate().toISOString()
-        : null,
-    };
+  async () => {
+    try {
+      const response = await api.get("/profile/company");
+      return response.data;
+    } catch (err) {
+      if (err.response?.status === 404) {
+        return null;
+      }
+      throw err;
+    }
   }
 );
 
@@ -31,28 +22,9 @@ export const fetchCompanyProfile = createAsyncThunk(
 
 export const saveCompanyProfile = createAsyncThunk(
   "company/saveCompanyProfile",
-  async ({ uid, data }) => {
-    if (!uid) throw new Error("User not authenticated");
-
-    const ref = doc(db, "companies", uid);
-
-    await setDoc(
-      ref,
-      {
-        ...data,
-        ownerId: uid,
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-      },
-      { merge: true }
-    );
-
-    // ✅ RETURN REDUX-SAFE DATA
-    return {
-      ...data,
-      ownerId: uid,
-      updatedAt: new Date().toISOString(),
-    };
+  async ({ data }) => {
+    const response = await api.post("/profile/company", data);
+    return response.data;
   }
 );
 

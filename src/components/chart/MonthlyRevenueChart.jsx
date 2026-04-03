@@ -8,8 +8,7 @@ import {
   CartesianGrid,
   ResponsiveContainer,
 } from "recharts";
-import { collection, getDocs, query, where } from "firebase/firestore";
-import { db } from "../../utils/firebaseConfig";
+import api from "../../utils/api";
 import { useSelector } from "react-redux";
 
 /* ---------------- HELPERS ---------------- */
@@ -29,48 +28,32 @@ export default function MonthlyRevenueChart() {
     if (!authUser?.uid) return;
 
     const fetchRevenue = async () => {
-      const q = query(
-        collection(db, "invoices"),
-        where("ownerId", "==", authUser.uid),
-        where("status", "==", "Saved")
-      );
+      try {
+        const resp = await api.get("/invoices/");
+        const invoices = resp.data.filter(d => d.status === "Saved");
 
-      const snap = await getDocs(q);
+        const revenueMap = {};
 
-      /*
-        revenueMap = {
-          Jan: 45000,
-          Feb: 62000
-        }
-      */
-      const revenueMap = {};
+        invoices.forEach((invoice) => {
+          if (!invoice.createdAt) return;
 
-      snap.docs.forEach((doc) => {
-        const invoice = doc.data();
-        if (!invoice.createdAt) return;
+          let date = new Date(invoice.createdAt);
+          if (isNaN(date)) return;
 
-        let date;
+          const month = date.toLocaleString("default", { month: "short" });
 
-        if (invoice.createdAt?.toDate) {
-          date = invoice.createdAt.toDate();
-        } else {
-          date = new Date(invoice.createdAt);
-        }
+          revenueMap[month] = (revenueMap[month] || 0) + invoice.total;
+        });
 
-        if (isNaN(date)) return;
+        const chartData = Object.keys(revenueMap).map((month) => ({
+          month,
+          revenue: revenueMap[month],
+        }));
 
-        const month = date.toLocaleString("default", { month: "short" });
-
-        revenueMap[month] = (revenueMap[month] || 0) + invoice.total;
-      });
-
-      // Convert object → array for Recharts
-      const chartData = Object.keys(revenueMap).map((month) => ({
-        month,
-        revenue: revenueMap[month],
-      }));
-
-      setData(chartData);
+        setData(chartData);
+      } catch (err) {
+        console.error(err);
+      }
     };
 
     fetchRevenue();

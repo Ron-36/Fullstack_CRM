@@ -1,7 +1,5 @@
 import { createSlice, createAsyncThunk } from "@reduxjs/toolkit";
-import { onAuthStateChanged, signOut } from "firebase/auth";
-import { doc, getDoc } from "firebase/firestore";
-import { auth, db } from "../utils/firebaseConfig";
+import api from "../utils/api";
 import { fetchCompanyProfile } from "./companySlice";
 
 /* ---------------- THUNK ---------------- */
@@ -10,46 +8,26 @@ export const listenToAuthChanges = createAsyncThunk(
   "auth/listen",
   async (_, { dispatch }) => {
     return new Promise((resolve) => {
-      onAuthStateChanged(auth, async (user) => {
-        if (user) {
-          const snap = await getDoc(doc(db, "users", user.uid));
+      const token = localStorage.getItem("token");
+      const userStr = localStorage.getItem("user");
 
-          let profile = null;
-
-          if (snap.exists()) {
-            const data = snap.data();
-
-            // CONVERT FIRESTORE TIMESTAMP → STRING
-            profile = {
-              ...data,
-              createdAt: data.createdAt
-                ? data.createdAt.toDate().toISOString()
-                : null,
-              updatedAt: data.updatedAt
-                ? data.updatedAt.toDate().toISOString()
-                : null,
-            };
-          }
-
-          // ✅ Store ONLY serializable data in Redux
-          dispatch(
-            setUser({
-              authUser: {
-                uid: user.uid,
-                email: user.email,
-              },
-              profile,
-            })
-          );
-
-          // Load company profile
-          dispatch(fetchCompanyProfile(user.uid));
-        } else {
-          dispatch(logout());
-        }
-
-        resolve();
-      });
+      if (token && userStr) {
+        const user = JSON.parse(userStr);
+        dispatch(
+          setUser({
+            authUser: {
+              uid: user.uid,
+              email: user.email,
+            },
+            profile: null,
+          })
+        );
+        // Load company profile (Firebase dependent if not migrated, will fail quietly if no api)
+        // dispatch(fetchCompanyProfile(user.uid));
+      } else {
+        dispatch(logout());
+      }
+      resolve();
     });
   }
 );
@@ -59,7 +37,8 @@ export const listenToAuthChanges = createAsyncThunk(
 export const logoutUser = createAsyncThunk(
   "auth/logoutUser",
   async (_, { dispatch }) => {
-    await signOut(auth);
+    localStorage.removeItem("token");
+    localStorage.removeItem("user");
     dispatch(logout());
   }
 );

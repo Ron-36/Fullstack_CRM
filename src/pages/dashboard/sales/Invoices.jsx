@@ -2,18 +2,7 @@ import { useEffect, useState } from "react";
 import { Plus, X, Trash2, Pencil, MinusCircle, PlusCircle,Download  } from "lucide-react";
 import jsPDF from "jspdf";
 import { toast } from "react-toastify";
-import {
-  collection,
-  addDoc,
-  updateDoc,
-  deleteDoc,
-  getDocs,
-  query,
-  where,
-  serverTimestamp,
-  doc,
-} from "firebase/firestore";
-import { db } from "../../../utils/firebaseConfig";
+import api from "../../../utils/api";
 import { useSelector } from "react-redux";
 import { updateInventory } from "../../../utils/updateInventory";
 import { checkAvailableStock } from "../../../utils/checkStock";
@@ -44,20 +33,14 @@ export default function Invoices() {
     if (!authUser) return;
 
     const fetchAll = async () => {
-      const custSnap = await getDocs(
-        query(collection(db, "customers"), where("ownerId", "==", authUser.uid))
-      );
-      setCustomers(custSnap.docs.map((d) => ({ id: d.id, ...d.data() })));
+      const custSnap = await api.get("/customers/");
+      setCustomers(custSnap.data);
 
-      const itemSnap = await getDocs(
-        query(collection(db, "items"), where("ownerId", "==", authUser.uid))
-      );
-      setItems(itemSnap.docs.map((d) => ({ id: d.id, ...d.data() })));
+      const itemSnap = await api.get("/items/");
+      setItems(itemSnap.data);
 
-      const invSnap = await getDocs(
-        query(collection(db, "invoices"), where("ownerId", "==", authUser.uid))
-      );
-      setInvoices(invSnap.docs.map((d) => ({ id: d.id, ...d.data() })));
+      const invSnap = await api.get("/invoices/");
+      setInvoices(invSnap.data);
     };
 
     fetchAll();
@@ -117,7 +100,7 @@ export default function Invoices() {
     if (!window.confirm("Delete this invoice?")) return;
 
     try {
-      await deleteDoc(doc(db, "invoices", invoice.id));
+      await api.delete(`/invoices/${invoice.id}`);
       setInvoices((prev) => prev.filter((i) => i.id !== invoice.id));
       toast.success("Invoice deleted");
     } catch {
@@ -163,14 +146,12 @@ export default function Invoices() {
         ...invoiceData,
         status,
         total: totalAmount,
-        ownerId: authUser.uid,
-        updatedAt: serverTimestamp(),
       };
 
       let invoiceId;
 
       if (editingInvoice) {
-        await updateDoc(doc(db, "invoices", editingInvoice.id), payload);
+        await api.put(`/invoices/${editingInvoice.id}`, payload);
         invoiceId = editingInvoice.id;
         setInvoices((prev) =>
           prev.map((i) =>
@@ -178,11 +159,8 @@ export default function Invoices() {
           )
         );
       } else {
-        const docRef = await addDoc(collection(db, "invoices"), {
-          ...payload,
-          createdAt: serverTimestamp(),
-        });
-        invoiceId = docRef.id;
+        const docRef = await api.post("/invoices/", payload);
+        invoiceId = docRef.data.id;
         setInvoices((prev) => [...prev, { ...payload, id: invoiceId }]);
       }
 
